@@ -1,10 +1,10 @@
-# secrets & personal data — never commit
+# secrets & personal data - never commit
 .env
 *.key
 *.pem
 *.p12
 
-# login state / browser profiles
+# login state / browser profiles / runtime data
 cookies/
 profile/
 user_data/
@@ -13,6 +13,8 @@ user_data/
 # local data & outputs
 data/
 output/
+kb_vault/
+demo_output/
 *.db
 *.sqlite
 *.sqlite3
