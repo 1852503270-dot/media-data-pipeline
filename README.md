@@ -59,5 +59,25 @@ python src/demo.py          # offline demo: builds a real vault + SQLite index
 python src/ingest.py --target <feed-url> --limit 20   # full pipeline
 ```
 
+**Sample demo output** (real run, no keys needed):
+
+```text
+$ python src/demo.py
+============================================================
+Media Data Pipeline — offline demo (no keys required)
+============================================================
+[1/3] mock feed loaded: 3 items
+[2/3] enrichment done (mock LLM output, no API key)
+[index] Sample Creator: 3 summaries, 9 new concepts
+[3/3] outputs written:
+      kb_index.db
+      wiki/index.md
+      wiki/summaries/  × 3
+      wiki/concepts/   × 9 (deep_work, decision_fatigue, ...)
+      wiki/entities/Sample_Creator.md
+stats: {'summaries': 3, 'concepts': 9, 'entities': 1}
+```
+
+
 ---
 *Note: demo data uses public sample media. The 575-file production run is referenced as scale evidence.*
