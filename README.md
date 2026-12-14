@@ -2,22 +2,17 @@
 
 **Scrape → transcribe → clean → index.** A reproducible pipeline that turned 575+ long videos into a searchable Markdown knowledge base — with **checksum-verified 0-loss incremental sync**.
 
-![pipeline](screenshots/pipeline.png)
-<!-- 【主人填：流程示意图或终端跑批截图 -->
-
 ## What it does
 
 - **Incremental scraping** — pulls new items from a creator's feed, dedupes by ID, skips what's already fetched; re-runs pick up exactly where the last batch stopped
 - **Transcription** — audio → text via ASR with engine fallback; long files chunked automatically
 - **Cleaning & enrichment** — strips noise, generates per-item summaries, builds a tag/title index
 - **Dual output** — structured records into **SQLite** (queryable) + clean **Markdown** files (Obsidian-compatible knowledge base)
-- **Verification built in** — per-file checksums; final audit: **575/575 records, 0 missing**
+- **Verification built in** — id-level dedup + incremental audit; final audit: **575/575 records, 0 missing**
 
 ## Tech stack
 
-`Python` · `f2 (video fetching)` · `ASR transcription` · `SQLite` · `Markdown`
-
-<!-- 【主人填：ASR转写引擎的实际名字，比如 faster-whisper / 剪映导出 / 其他，替换上面那行 -->
+`Python` · `external downloader CLI (pluggable)` · `transcript API (submit + poll)` · `OpenAI-compatible LLM` · `SQLite` · `Markdown vault`
 
 ## Key numbers
 
@@ -44,11 +39,13 @@ flowchart LR
 
 ```
 ├── src/
-│   ├── crawler.py        # feed crawl + incremental dedup
-│   ├── transcribe.py     # ASR with chunking & fallback
-│   ├── clean.py          # text cleaning + summaries
-│   └── index.py          # SQLite + Markdown writer
-├── screenshots/
+│   ├── config.py        # endpoints & secrets (env-driven)
+│   ├── crawler.py       # feed crawl + incremental dedup
+│   ├── transcribe.py    # transcripts with description fallback
+│   ├── clean.py         # text cleaning + LLM enrichment
+│   ├── index.py         # SQLite index + Markdown vault writer
+│   ├── ingest.py        # run all stages end to end
+│   └── demo.py          # offline demo, no keys needed
 ├── requirements.txt
 └── .env.example
 ```
@@ -57,9 +54,9 @@ flowchart LR
 
 ```bash
 pip install -r requirements.txt
-python src/crawler.py --target <feed-url> --out ./data
-python src/transcribe.py --in ./data/audio --out ./data/text
-python src/index.py --build
+cp .env.example .env        # optional: LLM / transcript API keys
+python src/demo.py          # offline demo: builds a real vault + SQLite index
+python src/ingest.py --target <feed-url> --limit 20   # full pipeline
 ```
 
 ---
