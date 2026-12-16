@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -30,11 +31,29 @@ def atomic_write_json(path: Path, data) -> None:
     os.replace(tmp, path)
 
 
+def quote_for_shell(target: str) -> str:
+    """Quote a target so shell metacharacters cannot break out of the
+    FETCHER_CMD template when it is run with shell=True.
+
+    POSIX shells: shlex.quote() wraps the value in single quotes.
+    Windows cmd.exe ignores single quotes and still honors & | < > ( )
+    as command separators, so the value is wrapped in double quotes
+    instead (metacharacters inside double quotes stay literal); inner
+    double quotes are doubled, which cmd.exe keeps inside the quoted
+    region. Residual risk: %VAR% expansion still applies inside quotes.
+    """
+    if os.name == "nt":
+        return '"{}"'.format(target.replace('"', '""'))
+    return shlex.quote(target)
+
+
 def fetch_via_cli(target: str, out_dir: Path, limit: int) -> list | None:
     """Run the external downloader and read back its JSON output."""
     if not FETCHER_CMD:
         return None
-    cmd = FETCHER_CMD.replace("{url}", target)
+    # quote the target so shell metacharacters in the URL (--target input)
+    # cannot be executed by the FETCHER_CMD shell invocation
+    cmd = FETCHER_CMD.replace("{url}", quote_for_shell(target))
     if limit > 0:
         cmd += f" --limit {limit}"
     print(f"[fetch] running: {cmd}")
