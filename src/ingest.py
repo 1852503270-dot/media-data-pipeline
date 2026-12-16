@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 
 from config import DATA_DIR
-from crawler import crawl
+from crawler import atomic_write_json, crawl, mark_processed
 from transcribe import transcribe_batch
 from clean import enrich_all
 from index import write_all
@@ -36,8 +36,7 @@ def main() -> None:
         print(f"[fetch] skipped, reused {len(videos)} items")
     else:
         videos = crawl(a.target, out, a.limit)
-        (out / "video_list.json").write_text(
-            json.dumps(videos, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_json(out / "video_list.json", videos)
     if not videos:
         print("[pipeline] nothing new to process")
         return
@@ -57,6 +56,10 @@ def main() -> None:
 
     # stage 4 — SQLite + Markdown vault
     stats = write_all(results, out.parent / "kb_vault")
+
+    # commit dedup ids only now: a crash in stages 1-4 leaves fetched.json
+    # untouched, so the next run re-fetches and re-processes the same items
+    mark_processed(out, videos)
     print(f"[pipeline] done: {stats}")
 
 

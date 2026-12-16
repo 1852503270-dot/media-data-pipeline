@@ -10,10 +10,24 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 from pathlib import Path
 
 from config import DATA_DIR, FETCHER_CMD, FETCHER_TIMEOUT
+
+# Files owned by the pipeline itself; never treat them as fetcher output.
+RESERVED_JSON_FILES = {
+    "fetched.json", "video_list.json", "video_list_manual.json",
+    "video_list_example.json", "transcripts.json", "results.json",
+}
+
+
+def atomic_write_json(path: Path, data) -> None:
+    """Write JSON so a crash can never leave a truncated file behind."""
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def fetch_via_cli(target: str, out_dir: Path, limit: int) -> list | None:
@@ -25,13 +39,19 @@ def fetch_via_cli(target: str, out_dir: Path, limit: int) -> list | None:
         cmd += f" --limit {limit}"
     print(f"[fetch] running: {cmd}")
     try:
+        # snapshot before the run: only files created/updated by THIS run count
+        before = {p.name: p.stat().st_mtime for p in out_dir.glob("*.json")}
         r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
                            timeout=FETCHER_TIMEOUT)
         if r.returncode != 0:
             print(f"[fetch] CLI failed: {(r.stderr or '')[:200]}")
             return None
-        # 1) prefer a JSON file the tool wrote into out_dir
-        for p in sorted(out_dir.glob("*.json"), key=lambda x: x.stat().st_mtime,
+        # 1) prefer a JSON file the tool wrote into out_dir during this run
+        fresh_files = [p for p in out_dir.glob("*.json")
+                       if p.name not in RESERVED_JSON_FILES
+                       and (p.name not in before
+                            or p.stat().st_mtime > before[p.name])]
+        for p in sorted(fresh_files, key=lambda x: x.stat().st_mtime,
                         reverse=True):
             try:
                 data = json.loads(p.read_text(encoding="utf-8"))
@@ -108,8 +128,27 @@ def load_manual(out_dir: Path) -> list:
     return []
 
 
+def load_seen(out_dir: Path) -> set:
+    """Load committed video ids; a corrupt file is tolerated (never blocks a run)."""
+    state_path = out_dir / "fetched.json"
+    if not state_path.is_file():
+        return set()
+    try:
+        return set(json.loads(state_path.read_text(encoding="utf-8")))
+    except json.JSONDecodeError:
+        print(f"[fetch] WARNING: {state_path.name} is corrupt — treating as empty, "
+              "previously processed items may be re-processed")
+        return set()
+
+
 def crawl(target: str, out_dir: Path, limit: int = 0) -> list:
-    """Fetch + dedupe. Returns only items not present in fetched.json."""
+    """Fetch + dedupe. Returns only items not present in fetched.json.
+
+    Does NOT commit ids to fetched.json — the caller must call
+    mark_processed() only after the batch has been processed successfully,
+    otherwise a crash between stages would make re-runs silently skip the
+    never-processed items.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     items = fetch_via_cli(target, out_dir, limit)
     if not items:
@@ -117,20 +156,28 @@ def crawl(target: str, out_dir: Path, limit: int = 0) -> list:
     if limit > 0:
         items = items[:limit]
 
-    state_path = out_dir / "fetched.json"
-    seen: set = set()
-    if state_path.is_file():                      # incremental: skip already fetched
-        seen = set(json.loads(state_path.read_text(encoding="utf-8")))
+    seen = load_seen(out_dir)                     # incremental: skip processed
 
     fresh = []
+    batch_seen: set = set()                       # dedupe within one fetch result
     for it in items:
         vid = str(it.get("video_id") or it.get("id") or "")
-        if vid and vid not in seen:
+        if vid and vid not in seen and vid not in batch_seen:
             fresh.append(it)
-            seen.add(vid)
-    state_path.write_text(json.dumps(sorted(seen), ensure_ascii=False), encoding="utf-8")
+            batch_seen.add(vid)
     print(f"[fetch] total={len(items)} fresh={len(fresh)} (deduped by id)")
     return fresh
+
+
+def mark_processed(out_dir: Path, videos: list) -> None:
+    """Commit processed video ids to fetched.json (atomic)."""
+    state_path = out_dir / "fetched.json"
+    seen = load_seen(out_dir)
+    for v in videos:
+        vid = str(v.get("video_id") or v.get("id") or "")
+        if vid:
+            seen.add(vid)
+    atomic_write_json(state_path, sorted(seen))
 
 
 def main() -> None:
@@ -140,8 +187,7 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=0, help="max items (0 = all)")
     a = ap.parse_args()
     fresh = crawl(a.target, Path(a.out), a.limit)
-    (Path(a.out) / "video_list.json").write_text(
-        json.dumps(fresh, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json(Path(a.out) / "video_list.json", fresh)
     print(f"[fetch] saved {len(fresh)} items -> video_list.json")
 
 
