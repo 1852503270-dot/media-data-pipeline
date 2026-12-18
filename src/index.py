@@ -109,6 +109,9 @@ A concept appearing in {author}'s video content.
 
 def entity_page(author: str, author_id: str, count: int, concepts: list) -> str:
     links = "".join(f'\n  - "[[{c}]]"' for c in concepts)
+    # built outside the f-string below: a backslash inside an f-string
+    # expression is only legal from Python 3.12 on
+    concept_list = "".join(f"- [[{c}]]\n" for c in concepts[:10])
     return f"""---
 title: {author}
 type: entity
@@ -127,7 +130,7 @@ updated: {TODAY}
 
 ## Content areas
 
-{"".join(f"- [[{c}]]\n" for c in concepts[:10])}
+{concept_list}
 """
 
 
