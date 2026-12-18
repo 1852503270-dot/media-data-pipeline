@@ -26,6 +26,13 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 
+# local dev environment & test artifacts
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
 # OS junk
 Thumbs.db
 Desktop.ini

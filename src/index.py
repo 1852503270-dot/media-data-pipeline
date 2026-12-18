@@ -229,8 +229,10 @@ def write_all(results: list, kb_root: Path) -> dict:
 
     for r in results:                                    # 1) summary pages
         title = str(r["video"].get("title") or r["video"].get("desc") or r["video_id"])[:60]
-        # deterministic name (title + short id): re-runs overwrite, never duplicate
-        fp = wiki / "summaries" / f"{author}·{sanitize_filename(title)}_{str(r['video_id'])[:8]}.md"
+        # deterministic name (title + short id): re-runs overwrite, never duplicate.
+        # use the TAIL of the id — long numeric ids (e.g. 7380000000000000001)
+        # share their first 8 digits, which made same-title items collide
+        fp = wiki / "summaries" / f"{author}·{sanitize_filename(title)}_{str(r['video_id'])[-8:]}.md"
         fp.write_text(summary_page(r, author), encoding="utf-8")
         stats["summaries"] += 1
         for c in r["ai_summary"].get("concepts", []):

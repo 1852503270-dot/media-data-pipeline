@@ -172,8 +172,6 @@ def crawl(target: str, out_dir: Path, limit: int = 0) -> list:
     items = fetch_via_cli(target, out_dir, limit)
     if not items:
         items = load_manual(out_dir)
-    if limit > 0:
-        items = items[:limit]
 
     seen = load_seen(out_dir)                     # incremental: skip processed
 
@@ -184,6 +182,10 @@ def crawl(target: str, out_dir: Path, limit: int = 0) -> list:
         if vid and vid not in seen and vid not in batch_seen:
             fresh.append(it)
             batch_seen.add(vid)
+    # cap AFTER dedup: capping the raw feed would keep returning the same
+    # already-processed head of the list and re-runs would never advance
+    if limit > 0:
+        fresh = fresh[:limit]
     print(f"[fetch] total={len(items)} fresh={len(fresh)} (deduped by id)")
     return fresh
 

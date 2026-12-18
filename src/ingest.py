@@ -43,16 +43,14 @@ def main() -> None:
 
     # stage 2 — transcripts (description fallback keeps 100% coverage)
     transcripts = transcribe_batch(videos)
-    (out / "transcripts.json").write_text(
-        json.dumps(transcripts, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json(out / "transcripts.json", transcripts)
 
     # stage 3 — AI enrichment
     results = [{"video": v, "video_id": str(v.get("video_id") or i),
                 "transcript": transcripts.get(str(v.get("video_id") or i), "")}
                for i, v in enumerate(videos)]
     results = enrich_all(results)
-    (out / "results.json").write_text(
-        json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json(out / "results.json", results)
 
     # stage 4 — SQLite + Markdown vault
     stats = write_all(results, out.parent / "kb_vault")

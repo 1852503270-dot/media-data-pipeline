@@ -86,7 +86,7 @@ def enrich_one(transcript: str, info: dict) -> dict:
                 "concepts": data.get("concepts", []) or [],
                 "key_points": data.get("key_points", []) or [],
                 "tags": data.get("tags", []) or []}
-    except (json.JSONDecodeError, KeyError, OSError) as e:
+    except (json.JSONDecodeError, KeyError, OSError, AttributeError, TypeError) as e:
         print(f"    - enrichment degraded ({type(e).__name__}), using truncation")
         return {**FALLBACK, "summary": transcript[:500]}
 
